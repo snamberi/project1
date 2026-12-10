@@ -1,179 +1,285 @@
-using System.Threading.Tasks;
-using System.Text.Json;
-using System.Collections;
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using static ConsoleView;
 
-// Plain console menus share one validated number prompt. End of input exits cleanly.
 class Program
 {
-    static readonly Random Dice = new Random();
+    static readonly Random Dice = new();
     static readonly string[] Roles = { "Warrior", "Mage", "Archer" };
+    static readonly string[] RoleDetails =
+    {
+        "Steady hits and Shield Bash", "Volatile magic and Arc Flare", "Paired arrows and Twin Shot"
+    };
+    static readonly string[] AreaDetails =
+    {
+        "Heavy strike every third turn", "Interrupt the healing bell with a skill",
+        "Heavy strike every other turn"
+    };
 
     static string ReadText() => (Console.ReadLine() ?? throw new EndOfStreamException()).Trim();
 
-    static int Choose(string prompt, int min, int max)
+    static int Choose(int min, int max, string label = "Choose")
     {
         while (true)
         {
-            Console.WriteLine(prompt);
+            Prompt(label);
             if (int.TryParse(ReadText(), out int choice) && choice >= min && choice <= max)
                 return choice;
-            Console.WriteLine($"Enter a number from {min} to {max}.");
+            Line($"Enter a number from {min} to {max}.", Ember);
         }
     }
 
-    static async Task Main()
+    static bool Confirm(string question, string accept, string cancel = "Cancel")
     {
-        Console.WriteLine("RPG Character System");
+        Section(question);
+        Menu(1, accept);
+        Menu(0, cancel);
+        return Choose(0, 1) == 1;
+    }
+
+    static void ReturnToCamp()
+    {
+        Console.WriteLine();
+        Menu(0, "Return to camp");
+        Choose(0, 0);
+    }
+
+    static async Task Main(string[] args)
+    {
+        Initialize(args);
+        string notice = "";
         try
         {
             while (true)
             {
-                int access = Choose("1 Log in | 2 Register | 0 Exit", 0, 2);
+                Screen("RPG CHARACTER SYSTEM", "The road to the Heartgate");
+                Art(Illustrations.Gate, Gold);
+                if (notice.Length > 0) Line(notice, Ember);
+                Menu(1, "Log in", "Continue your adventure");
+                Menu(2, "Register", "Create a local profile");
+                Menu(0, "Exit");
+                int access = Choose(0, 2);
                 if (access == 0) return;
+
+                notice = "";
                 try
                 {
-                    Console.WriteLine("Username:");
+                    Screen(access == 2 ? "REGISTER" : "LOG IN", "Guild profiles", Steel);
+                    Prompt("Username");
                     string user = ReadText();
-                    Console.WriteLine("Password:");
+                    Prompt("Password");
                     string folder = Profile.Open(user, ReadPassword(), access == 2);
                     using var session = new FileStream(Path.Combine(folder, "session.lock"),
                         FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                     SaveFile.Folder = folder;
-                    Console.WriteLine($"Welcome, {user}.");
-                    await ProfileMenu();
+                    await ProfileMenu(user);
                 }
-                catch (JsonException) { Console.WriteLine("The JSON save is damaged."); }
-                catch (FormatException ex) { Console.WriteLine(ex.Message); }
-                catch (UnauthorizedAccessException) { Console.WriteLine("Access to the save was denied."); }
-                catch (IOException ex) when (!(ex is EndOfStreamException)) { Console.WriteLine(ex.Message); }
+                catch (JsonException) { notice = "The JSON save is damaged."; }
+                catch (FormatException ex) { notice = ex.Message; }
+                catch (UnauthorizedAccessException) { notice = "Access to the save was denied."; }
+                catch (IOException ex) when (ex is not EndOfStreamException) { notice = ex.Message; }
             }
         }
-        catch (EndOfStreamException) { Console.WriteLine("Input closed."); }
+        catch (EndOfStreamException) { Line("Input closed.", Dim); }
     }
 
     static string ReadPassword()
     {
         if (Console.IsInputRedirected) return Console.ReadLine() ?? throw new EndOfStreamException();
-        var password = new System.Text.StringBuilder();
+        var password = new StringBuilder();
         while (true)
         {
             var key = Console.ReadKey(true);
-            if (key.Key == ConsoleKey.Enter) { Console.WriteLine(); return password.ToString(); }
+            if (key.Key == ConsoleKey.Enter)
+            {
+                Console.WriteLine();
+                return password.ToString();
+            }
             if (key.Key == ConsoleKey.Backspace && password.Length > 0) password.Length--;
             else if (!char.IsControl(key.KeyChar)) password.Append(key.KeyChar);
         }
     }
 
-    static async Task ProfileMenu()
+    static async Task ProfileMenu(string user)
     {
+        string notice = "";
         while (true)
         {
-            int option = Choose("1 New character | 2 Load | 3 Delete save | 4 Import earlier save | 0 Log out", 0, 4);
+            Screen("GUILD PROFILE", user, Steel);
+            Line(SaveFile.Exists() ? "Character save available." : "No character saved on this profile.", Dim);
+            if (notice.Length > 0) Line(notice, Gold);
+            Section("CHARACTER SLOT");
+            Menu(1, "New character");
+            Menu(2, "Load character");
+            Menu(3, "Delete save");
+            Menu(4, "Import earlier save");
+            Menu(0, "Log out");
+            int option = Choose(0, 4);
             if (option == 0) return;
+            notice = "";
+
             if (option == 4)
             {
                 if (!File.Exists("character.json") && !File.Exists("character.txt"))
                 {
-                    Console.WriteLine("No earlier save found in the working folder.");
+                    notice = "No earlier save found in the working folder.";
                     continue;
                 }
                 var imported = await SaveFile.Read(".");
-                Console.WriteLine("Imported into camp. Choose Save to keep it on this profile.");
-                await Camp(imported.Hero, imported.Campaign);
+                await Camp(imported.Hero, imported.Campaign, "Imported. Save at camp to keep this character.");
             }
             else if (option == 1) await Camp(NewCharacter(), new Campaign());
-            else if (!SaveFile.Exists()) Console.WriteLine("No saved character.");
+            else if (!SaveFile.Exists()) notice = "No saved character.";
             else if (option == 2)
             {
                 var saved = await SaveFile.Read();
                 await Camp(saved.Hero, saved.Campaign);
             }
-            else if (Choose("Delete the saved character? 1 Yes | 0 Cancel", 0, 1) == 1)
+            else if (Confirm("Delete the saved character?", "Delete save"))
             {
                 SaveFile.Delete();
-                Console.WriteLine("Save deleted.");
+                notice = "Save deleted.";
             }
         }
     }
 
     static Character NewCharacter()
     {
-        Console.WriteLine("Character name (1-30 characters):");
+        Screen("CREATE A HERO", "Choose who will stand at the Heartgate");
+        Prompt("Character name (1-30 characters)");
         string name = ReadText();
-        while (name.Length == 0 || name.Length > 30)
+        while (name.Length == 0 || name.Length > 30 || string.IsNullOrWhiteSpace(SafeName(name)))
         {
-            Console.WriteLine("Enter a name with 1-30 characters.");
+            Line("Enter a name with 1-30 visible characters.", Ember);
+            Prompt("Character name");
             name = ReadText();
         }
-        Console.WriteLine("Warrior: steady hits and Shield Bash. Mage: variable damage and Arc Flare. Archer: paired shots and Twin Shot.");
+
+        Section("CHOOSE A CLASS");
         for (int i = 0; i < Roles.Length; i++)
-            Console.WriteLine($"{i + 1} {Roles[i]}");
-        return SaveFile.Create(name, Roles[Choose("Choose your class.", 1, Roles.Length) - 1]);
+            Menu(i + 1, Roles[i], RoleDetails[i], Illustrations.HeroColor(Roles[i]));
+        return SaveFile.Create(name, Roles[Choose(1, Roles.Length) - 1]);
     }
 
-    static async Task Camp(Character hero, Campaign campaign)
+    static async Task Camp(Character hero, Campaign campaign, string notice = "")
     {
-        campaign.BattleFinished += campaign.AnnounceProgress;
-        Console.WriteLine("Reach the Heartgate and defeat its Warden. Open the battle report to see your objective.");
         while (true)
         {
-            Console.WriteLine($"\n{hero.Name} the {hero.Role} | Level {hero.Level} | XP {hero.Experience}/20");
-            Console.WriteLine($"HP {hero.Health}/{hero.MaxHealth} | Purse {hero.Gold} | Guild card {hero.CardGold} | Potions {hero.Potions}");
-            int option = Choose("1 Fight | 2 Shop | 3 Save | 4 Battle report | 0 Leave camp", 0, 4);
+            ConsoleColor roleColor = Illustrations.HeroColor(hero.Role);
+            Screen("GUILD CAMP", $"{SafeName(hero.Name)}  /  {hero.Role}  /  Level {hero.Level}", roleColor);
+            Duel(Illustrations.Hero(hero.Role), roleColor, Illustrations.Fire, Ember);
+            Meter("Health", hero.Health, hero.MaxHealth, Moss);
+            if (hero.Level == 100) Line("XP       Maximum level", Steel);
+            else Meter("XP", hero.Experience, 20, Steel);
+            Line($"Purse {hero.Gold}g  |  Guild card {hero.CardGold}g  |  Potions {hero.Potions}");
+            Line(campaign.Objective, Gold);
+            if (notice.Length > 0) Line(notice, Gold);
+
+            Section("CAMP ACTIONS");
+            Menu(1, "Expeditions", $"Open areas {campaign.OpenAreas}/{Campaign.Areas.Length}");
+            Menu(2, "Shop & guild card");
+            Menu(3, "Save character");
+            Menu(4, "Battle report");
+            Menu(0, "Leave camp");
+            int option = Choose(0, 4);
+            notice = "";
+
             if (option == 0)
             {
-                if (Choose("Leave without saving current changes? 1 Leave | 0 Stay", 0, 1) == 1) return;
+                if (Confirm("Leave without saving current changes?", "Leave camp", "Stay")) return;
             }
             else if (option == 1) SelectFight(hero, campaign);
             else if (option == 2) Shop(hero);
-            else if (option == 4) campaign.Report();
-            else if (!SaveFile.Exists() || Choose("Replace existing save? 1 Save | 0 Cancel", 0, 1) == 1)
+            else if (option == 4)
+            {
+                Screen("BATTLE REPORT", $"{SafeName(hero.Name)}  /  Expedition history", Steel);
+                campaign.Report();
+                ReturnToCamp();
+            }
+            else if (!SaveFile.Exists() || Confirm("Replace existing save?", "Save character"))
             {
                 try
                 {
                     await SaveFile.Write(hero, campaign);
-                    Console.WriteLine("Character saved.");
+                    notice = "Character saved.";
                 }
-                catch (IOException ex) { Console.WriteLine(ex.Message); }
-                catch (UnauthorizedAccessException) { Console.WriteLine("Cannot write to this folder."); }
+                catch (IOException ex) { notice = ex.Message; }
+                catch (UnauthorizedAccessException) { notice = "Cannot write to this folder."; }
             }
         }
     }
 
     static void Shop(Character hero)
     {
+        string notice = "";
         while (true)
         {
-            Console.WriteLine($"Purse: {hero.Gold} gold | Guild card: {hero.CardGold} gold | Potions: {hero.Potions}/99");
-            int option = Choose($"1 Buy potion ({Character.PotionPrice}) | 2 Sell ({Character.SalePrice}) | 3 Deposit | 4 Withdraw | 0 Back", 0, 4);
+            Screen("GUILD SHOP", "Potions & guild card", Moss);
+            Art(Illustrations.Potion, Moss);
+            Line($"Purse {hero.Gold}g  |  Guild card {hero.CardGold}g  |  Potions {hero.Potions}/99");
+            if (notice.Length > 0) Line(notice, Gold);
+            Section("TRANSACTIONS");
+            Menu(1, "Buy potion", $"{Character.PotionPrice}g");
+            Menu(2, "Sell potion", $"{Character.SalePrice}g");
+            Menu(3, "Deposit", "Purse to guild card");
+            Menu(4, "Withdraw", "Guild card to purse");
+            Menu(0, "Back to camp");
+            int option = Choose(0, 4);
             if (option == 0) return;
+            notice = "";
+
             if (option == 1)
             {
-                int pay = Choose("1 Pay with purse | 2 Pay with guild card | 0 Cancel", 0, 2);
-                if (pay != 0) Console.WriteLine(hero.BuyPotion(pay == 2) ? "Potion added." : "Check the selected balance and potion limit.");
+                Section("PAYMENT");
+                Menu(1, "Pay with purse", $"{hero.Gold}g available");
+                Menu(2, "Pay with guild card", $"{hero.CardGold}g available");
+                Menu(0, "Cancel");
+                int pay = Choose(0, 2);
+                if (pay != 0)
+                    notice = hero.BuyPotion(pay == 2) ? "Potion added." : "Check the selected balance and potion limit.";
             }
-            else if (option == 2) Console.WriteLine(hero.SellPotion() ? "Sold. Gold added to purse." : "Cannot sell a potion.");
+            else if (option == 2)
+            {
+                notice = hero.SellPotion() ? "Sold. Gold added to purse." : "Cannot sell a potion.";
+            }
             else
             {
-                int amount = Choose("Amount to transfer (0 cancels):", 0, 1000000);
-                if (amount > 0) Console.WriteLine(hero.Transfer(amount, option == 3) ? "Transfer complete." : "Check the available balance and receiving limit.");
+                int available = option == 3 ? hero.Gold : hero.CardGold;
+                Section($"{available}g available. Enter 0 to cancel.");
+                int amount = Choose(0, 1000000, "Amount in gold");
+                if (amount > 0)
+                    notice = hero.Transfer(amount, option == 3) ? "Transfer complete." : "Check the available balance and receiving limit.";
             }
         }
     }
 
-
     static void SelectFight(Character hero, Campaign campaign)
     {
-        int count = campaign.OpenAreas;
-        for (int i = 0; i < count; i++)
-            Console.WriteLine($"{i + 1} {Campaign.Areas[i]} - {Campaign.Enemies[i]}");
-        int area = Choose("Choose an expedition, or 0 to return.", 0, count) - 1;
-        if (area >= 0) Fight(hero, campaign, area);
+        Screen("EXPEDITION MAP", campaign.Objective, Steel);
+        Art(Illustrations.Gate, Dim);
+        for (int i = 0; i < Campaign.Areas.Length; i++)
+        {
+            ConsoleColor color = Illustrations.AreaColor(i);
+            if (campaign.Available(i))
+                Menu(i + 1, Campaign.Areas[i], $"{Campaign.Enemies[i]} / {AreaDetails[i]}", color);
+            else
+                Line($"[Locked] {Campaign.Areas[i]}  -  Win twice at {Campaign.Areas[i - 1]}.", Dim);
+        }
+        Menu(0, "Back to camp");
+        int area = Choose(0, campaign.OpenAreas) - 1;
+        if (area < 0) return;
+
+        campaign.BattleFinished += campaign.AnnounceProgress;
+        try { Fight(hero, campaign, area); }
+        finally { campaign.BattleFinished -= campaign.AnnounceProgress; }
     }
 
-    // Guarding builds focus and reduces incoming damage. Spend two focus on a class skill.
+    // Guarding builds focus and reduces incoming damage. A class skill costs two focus.
     static void Fight(Character hero, Campaign campaign, int area)
     {
         int maxEnemyHealth = 18 + 3 * hero.Level + area * 12;
@@ -181,28 +287,66 @@ class Program
         string enemy = Campaign.Enemies[area];
         int turns = 0;
         int focus = 1;
-        // Non-generic FIFO queue keeps just the last three exchange summaries.
-        Queue recent = new Queue();
+        Queue recent = new();
+        var feedback = new List<string>();
+        string notice = "";
+
         while (hero.Health > 0 && enemyHealth > 0)
         {
             bool heavy = (turns + 1) % (area == 2 ? 2 : 3) == 0;
             bool ringing = area == 1 && (turns + 1) % 4 == 0;
-            Console.WriteLine($"Your HP {hero.Health}/{hero.MaxHealth} | {enemy} HP {enemyHealth} | Focus {focus}/2 | Potions {hero.Potions}");
-            if (heavy) Console.WriteLine($"{enemy} is preparing a heavy strike.");
-            if (ringing) Console.WriteLine("The Keeper raises its bell to heal. A class skill interrupts it.");
-            int action = Choose($"1 Attack | 2 Guard (+1 focus) | 3 {hero.Skill} (2 focus) | 4 Potion | 0 Retreat", 0, 4);
-            if (action == 0) break;
-            if (action == 3 && focus < 2) { Console.WriteLine("Guard to build focus."); continue; }
-            if (action == 4 && !hero.DrinkPotion()) { Console.WriteLine("Need missing HP and a potion."); continue; }
+            ConsoleColor enemyColor = Illustrations.AreaColor(area);
+            ConsoleColor heroColor = Illustrations.HeroColor(hero.Role);
+            Screen(Campaign.Areas[area].ToUpperInvariant(), $"{SafeName(hero.Name)} vs. {enemy}  /  Turn {turns + 1}", enemyColor);
+            Duel(Illustrations.Hero(hero.Role), heroColor, Illustrations.Enemy(area), enemyColor);
+            Meter("Hero HP", hero.Health, hero.MaxHealth, Moss);
+            Meter("Foe HP", enemyHealth, maxEnemyHealth, Ember);
+            Meter("Focus", focus, 2, Steel);
+            Line($"Potions  {hero.Potions}");
 
+            if (feedback.Count > 0)
+            {
+                Section("LAST EXCHANGE");
+                foreach (string message in feedback) Line(message);
+            }
+            if (heavy) Line($"Incoming heavy strike from the {enemy}.", Ember);
+            if (ringing) Line("Healing bell incoming. Interrupt it with a class skill.", Gold);
+            if (notice.Length > 0) Line(notice, Gold);
+
+            Section("YOUR MOVE");
+            Menu(1, "Attack");
+            Menu(2, "Guard", "+1 focus and reduced damage", Steel);
+            Menu(3, hero.Skill, focus == 2 ? "Ready" : "Requires 2 focus", focus == 2 ? heroColor : Dim);
+            Menu(4, "Drink potion", "+15 HP", Moss);
+            Menu(0, "Retreat");
+            int action = Choose(0, 4);
+            if (action == 0) break;
+            if (action == 3 && focus < 2)
+            {
+                notice = "Guard to build focus.";
+                continue;
+            }
+            if (action == 4 && !hero.DrinkPotion())
+            {
+                notice = "Need missing HP and a potion.";
+                continue;
+            }
+
+            notice = "";
+            feedback.Clear();
             turns++;
             int dealt = 0;
             if (action == 1) dealt = hero.Attack(Dice);
             if (action == 2) focus = Math.Min(2, focus + 1);
-            if (action == 3) { focus = 0; dealt = hero.UseSkill(Dice); }
-            if (ringing && action == 3) Console.WriteLine($"{hero.Skill} interrupts the bell.");
-            if (action == 4) Console.WriteLine($"Potion used. HP before the enemy strike: {hero.Health}.");
+            if (action == 3)
+            {
+                focus = 0;
+                dealt = hero.UseSkill(Dice);
+            }
+            if (ringing && action == 3) feedback.Add($"{hero.Skill} interrupts the bell.");
+            if (action == 4) feedback.Add($"Potion used. HP before the enemy strike: {hero.Health}.");
             enemyHealth -= dealt;
+
             int taken = 0;
             if (enemyHealth > 0)
             {
@@ -210,37 +354,40 @@ class Program
                 {
                     int restored = Math.Min(6, maxEnemyHealth - enemyHealth);
                     enemyHealth += restored;
-                    Console.WriteLine($"The bell restores {restored} enemy HP.");
+                    feedback.Add($"The bell restores {restored} enemy HP.");
                 }
                 taken = Dice.Next(3, 7) + area + hero.Level;
                 if (heavy) taken *= 2;
                 if (action == 2) taken /= 3;
                 hero.TakeDamage(taken);
             }
-            string exchange = $"Turn {turns}: dealt {dealt}, took {taken}.";
-            Console.WriteLine(exchange);
+            string exchange = $"Turn {turns}  |  {dealt} damage dealt  /  {taken} damage taken";
+            feedback.Add(exchange);
             recent.Enqueue(exchange);
             if (recent.Count > 3) recent.Dequeue();
         }
 
-        string outcome = "Retreat";
-        if (enemyHealth <= 0)
+        string outcome = enemyHealth <= 0 ? "Victory" : hero.Health == 0 ? "Defeat" : "Retreat";
+        ConsoleColor outcomeColor = ResultColor(outcome);
+        Screen(outcome.ToUpperInvariant(), Campaign.Areas[area], outcomeColor);
+        if (outcome == "Victory")
         {
-            outcome = "Victory";
             int oldLevel = hero.Level;
             int before = hero.Gold;
             hero.Reward(area);
-            Console.WriteLine($"Earned {hero.Gold - before} gold" + (oldLevel < 100 ? " and 10 XP." : "."));
-            if (hero.Level > oldLevel) Console.WriteLine($"Level up! You reached level {hero.Level}.");
+            foreach (string message in feedback) Line(message);
+            Line($"Earned {hero.Gold - before} gold" + (oldLevel < 100 ? " and 10 XP." : "."), Gold);
+            if (hero.Level > oldLevel) Line($"Level up! You reached level {hero.Level}.", Moss);
         }
-        else if (hero.Health == 0)
+        else if (outcome == "Defeat")
         {
-            outcome = "Defeat";
-            Console.WriteLine("Final exchanges:");
-            foreach (string exchange in recent) Console.WriteLine(exchange);
+            Section("FINAL EXCHANGES");
+            foreach (string exchange in recent) Line(exchange);
         }
+
         campaign.Record(new BattleResult { Area = area, Outcome = outcome, Turns = turns });
         hero.Rest();
-        Console.WriteLine("Back at camp, you recover full health.");
+        Line("Back at camp, you recover full health.", Dim);
+        ReturnToCamp();
     }
 }
