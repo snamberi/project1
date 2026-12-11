@@ -1,5 +1,6 @@
 using System;
 
+// Stores fixed-width ASCII artwork and maps classes and areas to their visual themes.
 static class Illustrations
 {
     public static readonly string[] Gate = Rows("""
@@ -103,6 +104,7 @@ static class Illustrations
          /__\   /__\
     """);
 
+    // Select the portrait corresponding to the current character class.
     public static string[] Hero(string role) => role switch
     {
         "Warrior" => Warrior,
@@ -131,6 +133,7 @@ static class Illustrations
         _ => ConsoleView.Moon
     };
 
+    // Normalize line endings and split artwork into independently rendered rows.
     static string[] Rows(string art) =>
         art.Replace("\r", "").Split('\n');
 }
