@@ -16,6 +16,7 @@ static class SaveFile
     public static void Delete()
     {
         File.Delete(JsonPath);
+        File.Delete(JsonPath + ".bak");
     }
 
     public static async Task Write(Character hero, Campaign campaign)
@@ -30,7 +31,9 @@ static class SaveFile
         {
             using (var stream = File.Create(temp))
                 await JsonSerializer.SerializeAsync(stream, data, new JsonSerializerOptions { WriteIndented = true });
-            File.Move(temp, JsonPath, true);
+            // Preserve the previous complete save before replacing it.
+            if (File.Exists(JsonPath)) File.Replace(temp, JsonPath, JsonPath + ".bak");
+            else File.Move(temp, JsonPath);
         }
         finally { File.Delete(temp); }
     }
