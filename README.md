@@ -17,8 +17,12 @@ Example JSON saves are in `examples/`. To try one, copy it to the working direct
 
 ## Code
 
-- Program.cs: menus and combat
-- Character.cs: classes, stats and equipment
-- Campaign.cs: areas and battle history
-- SaveFile.cs: JSON saving and loading
-- ConsoleView.cs and Illustrations.cs: terminal visuals
+- Program.cs: main menu, character creation and camp
+- Models/Character.cs: character classes, stats and equipment
+- Gameplay/Campaign.cs: areas and battle history
+- Gameplay/Combat.cs: expedition selection and fights
+- Gameplay/ShopMenu.cs: shop and guild card
+- Data/SaveFile.cs: JSON saving and loading
+- Helpers/InputHelper.cs: input validation and confirmation
+- Helpers/ConsoleView.cs: reusable terminal rendering
+- UI/Illustrations.cs: ASCII artwork
