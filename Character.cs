@@ -13,7 +13,22 @@ abstract class Character
     public int CardGold { get; private set; }
     public int Potions { get; private set; }
     public int Health { get; private set; }
-    public int MaxHealth => 30 + Level * 5;
+    public int WeaponDamage { get; private set; }
+    public int ArmorDefense { get; private set; }
+    public int MaxHealth => (Role == "Warrior" ? 40 : 30) + Level * 5;
+
+    // Equipment upgrades replace the previous item.
+    public bool BuyEquipment(bool weapon, int tier)
+    {
+        if (tier < 1 || tier > 3) return false;
+        int price = tier * 10;
+        int bonus = tier * 2;
+        if (Gold < price || bonus <= (weapon ? WeaponDamage : ArmorDefense)) return false;
+        Gold -= price;
+        if (weapon) WeaponDamage = bonus;
+        else ArmorDefense = bonus;
+        return true;
+    }
     public const int PotionPrice = 6;
     public const int SalePrice = 3;
 
@@ -23,11 +38,15 @@ abstract class Character
         Restore(1, 0, 8, 1);
     }
 
-    public void Restore(int level, int experience, int gold, int potions, int cardGold = 0)
+    public void Restore(int level, int experience, int gold, int potions, int cardGold = 0, int weaponDamage = 0, int armorDefense = 0)
     {
         if (level < 1 || level > 100 || experience < 0 || experience >= 20 ||
             cardGold < 0 || cardGold > 1000000 || gold < 0 || gold > 1000000 || potions < 0 || potions > 99)
             throw new FormatException("Character stats are outside their allowed range.");
+        if (weaponDamage < 0 || weaponDamage > 6 || weaponDamage % 2 != 0 || armorDefense < 0 || armorDefense > 6 || armorDefense % 2 != 0)
+            throw new FormatException("Invalid equipment.");
+        WeaponDamage = weaponDamage;
+        ArmorDefense = armorDefense;
         Level = level;
         Experience = experience;
         Gold = gold;
@@ -37,7 +56,7 @@ abstract class Character
     }
 
     public void Rest() => Health = MaxHealth;
-    public void TakeDamage(int damage) => Health = Math.Max(0, Health - damage);
+    public void TakeDamage(int damage) => Health = Math.Max(0, Health - Math.Max(0, damage - ArmorDefense));
     public abstract int Attack(Random dice);
 
     public void Reward(int area)
@@ -96,7 +115,7 @@ class Warrior : Character
     public override string Role => "Warrior";
     public override string Skill => "Shield Bash";
     public override int UseSkill(Random dice) { return Attack(dice) + 6; }
-    public override int Attack(Random dice) => Level + dice.Next(6, 10);
+    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(6, 10);
 }
 
 class Mage : Character
@@ -105,7 +124,7 @@ class Mage : Character
     public override string Role => "Mage";
     public override string Skill => "Arc Flare";
     public override int UseSkill(Random dice) { return 2 * Attack(dice); }
-    public override int Attack(Random dice) => Level + dice.Next(3, 14);
+    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(5, 15);
 }
 
 class Archer : Character
@@ -114,5 +133,5 @@ class Archer : Character
     public override string Role => "Archer";
     public override string Skill => "Twin Shot";
     public override int UseSkill(Random dice) { return Attack(dice) + Attack(dice) / 2; }
-    public override int Attack(Random dice) => Level + dice.Next(2, 7) + dice.Next(2, 7);
+    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(3, 6) + dice.Next(3, 6);
 }
