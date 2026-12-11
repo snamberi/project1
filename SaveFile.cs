@@ -25,6 +25,7 @@ static class SaveFile
         var data = new SaveData {
             Version = 2, CardGold = hero.CardGold, Name = hero.Name, Role = hero.Role, Level = hero.Level,
             Experience = hero.Experience, Gold = hero.Gold, Potions = hero.Potions,
+            WeaponDamage = hero.WeaponDamage, ArmorDefense = hero.ArmorDefense,
             Battles = campaign.History.ToList()
         };
         string temp = JsonPath + "." + Guid.NewGuid() + ".tmp";
@@ -51,7 +52,7 @@ static class SaveFile
             data.Name.Length > 30 || data.Battles == null)
             throw new FormatException("Incomplete or unsupported save.");
         Character hero = Create(data.Name, data.Role);
-        hero.Restore(data.Level, data.Experience, data.Gold, data.Potions, data.CardGold);
+        hero.Restore(data.Level, data.Experience, data.Gold, data.Potions, data.CardGold, data.WeaponDamage, data.ArmorDefense);
         var campaign = new Campaign();
         foreach (var battle in data.Battles)
         {
@@ -103,5 +104,7 @@ class SaveData
     public int Gold { get; set; }
     public int CardGold { get; set; }
     public int Potions { get; set; }
+    public int WeaponDamage { get; set; }
+    public int ArmorDefense { get; set; }
     public List<BattleResult> Battles { get; set; }
 }
