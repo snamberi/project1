@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 
-class SaveData
+namespace RPGCharacterSystem.Models;
+
+internal class SaveData
 {
     public int Version { get; set; }
     public string Name { get; set; }
