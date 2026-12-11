@@ -1,7 +1,9 @@
 using System;
 
 // A character owns its progression and inventory. Menus request changes through methods.
-abstract class Character
+namespace RPGCharacterSystem.Models;
+
+internal abstract class Character
 {
     public string Name { get; }
     public abstract string Skill { get; }
