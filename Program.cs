@@ -3,8 +3,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
-using System.Threading.Tasks;
 using static ConsoleView;
 using static InputHelper;
 
@@ -17,7 +15,7 @@ class Program
         "Steady hits and Shield Bash", "Volatile magic and Arc Flare", "Paired arrows and Twin Shot"
     };
     // Main menu: one local character, no accounts or passwords.
-    static async Task Main(string[] args)
+    static void Main(string[] args)
     {
         Initialize(args);
         string notice = "";
@@ -40,14 +38,14 @@ class Program
                     if (SaveFile.Exists() && !Confirm("Replace existing character?", "Create")) continue;
                     Character hero = NewCharacter();
                     Campaign campaign = new Campaign();
-                    await SaveFile.Write(hero, campaign);
-                    await Camp(hero, campaign);
+                    SaveFile.Write(hero, campaign);
+                    Camp(hero, campaign);
                 }
                 else if (!SaveFile.Exists()) notice = "No character saved.";
                 else if (option == 2)
                 {
-                    var saved = await SaveFile.Read();
-                    await Camp(saved.Hero, saved.Campaign);
+                    var saved = SaveFile.Read();
+                    Camp(saved.Hero, saved.Campaign);
                 }
                 else if (Confirm("Delete character?", "Delete"))
                 {
@@ -58,7 +56,7 @@ class Program
             catch (EndOfStreamException) { return; }
             catch (IOException ex) { notice = ex.Message; }
             catch (UnauthorizedAccessException) { notice = "Cannot access save file."; }
-            catch (JsonException) { notice = "Invalid JSON save."; }
+            catch (OverflowException) { notice = "Invalid number in save."; }
             catch (FormatException ex) { notice = ex.Message; }
         }
     }
@@ -83,7 +81,7 @@ class Program
     }
 
     // Main gameplay hub: dispatch actions and persist progress on request.
-    static async Task Camp(Character hero, Campaign campaign, string notice = "")
+    static void Camp(Character hero, Campaign campaign, string notice = "")
     {
         while (true)
         {
@@ -115,7 +113,7 @@ class Program
             {
                 if (option == 1) Combat.Open(hero, campaign);
                 else ShopMenu.Open(hero);
-                try { await SaveFile.Write(hero, campaign); notice = "Progress autosaved."; }
+                try { SaveFile.Write(hero, campaign); notice = "Progress autosaved."; }
                 catch (IOException ex) { notice = "Autosave failed: " + ex.Message; }
                 catch (UnauthorizedAccessException) { notice = "Autosave failed: access denied."; }
             }
@@ -129,7 +127,7 @@ class Program
             {
                 try
                 {
-                    await SaveFile.Write(hero, campaign);
+                    SaveFile.Write(hero, campaign);
                     notice = "Character saved.";
                 }
                 catch (IOException ex) { notice = ex.Message; }
