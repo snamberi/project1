@@ -1,3 +1,4 @@
+using RPGCharacterSystem.Models;
 using System;
 using System.IO;
 using System.Collections;
@@ -7,7 +8,7 @@ using static InputHelper;
 
 static class Combat
 {
-    static readonly Random Dice = new();
+    static readonly Random Dice = new Random();
     static readonly string[] AreaDetails =
     {
         "Heavy strike every third turn", "Interrupt the healing bell with a skill",
@@ -45,8 +46,8 @@ static class Combat
         string enemy = Campaign.Enemies[area];
         int turns = 0;
         int focus = 1;
-        Queue recent = new();
-        var feedback = new List<string>();
+        Queue recent = new Queue();
+        List<string> feedback = new List<string>();
         string notice = "";
 
         while (hero.Health > 0 && enemyHealth > 0)
