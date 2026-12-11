@@ -1,6 +1,8 @@
 using System;
 
-class Warrior : Character
+namespace RPGCharacterSystem.Models;
+
+internal class Warrior : Character
 {
     public Warrior(string name) : base(name) { }
     public override string Role => "Warrior";
