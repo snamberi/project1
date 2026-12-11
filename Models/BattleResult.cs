@@ -1,6 +1,8 @@
 using System;
 
-class BattleResult
+namespace RPGCharacterSystem.Models;
+
+internal class BattleResult
 {
     public int Area { get; set; }
     public string Outcome { get; set; }
