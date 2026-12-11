@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using static ConsoleView;
 
+// Coordinates profile access, camp menus, shop transactions and expedition combat.
 class Program
 {
     static readonly Random Dice = new();
@@ -23,6 +24,7 @@ class Program
 
     static string ReadText() => (Console.ReadLine() ?? throw new EndOfStreamException()).Trim();
 
+    // Repeat the prompt until the player enters a valid menu number.
     static int Choose(int min, int max, string label = "Choose")
     {
         while (true)
@@ -49,6 +51,7 @@ class Program
         Choose(0, 0);
     }
 
+    // Run the login loop and hold an exclusive profile lock during each session.
     static async Task Main(string[] args)
     {
         Initialize(args);
@@ -88,6 +91,7 @@ class Program
         catch (EndOfStreamException) { Line("Input closed.", Dim); }
     }
 
+    // Hide password input in interactive terminals while supporting redirected input.
     static string ReadPassword()
     {
         if (Console.IsInputRedirected) return Console.ReadLine() ?? throw new EndOfStreamException();
@@ -105,6 +109,7 @@ class Program
         }
     }
 
+    // Manage the profile's single character slot and legacy imports.
     static async Task ProfileMenu(string user)
     {
         string notice = "";
@@ -148,6 +153,7 @@ class Program
         }
     }
 
+    // Validate the hero name and construct the selected class.
     static Character NewCharacter()
     {
         Screen("CREATE A HERO", "Choose who will stand at the Heartgate");
@@ -166,6 +172,7 @@ class Program
         return SaveFile.Create(name, Roles[Choose(1, Roles.Length) - 1]);
     }
 
+    // Main gameplay hub: dispatch actions and persist progress on request.
     static async Task Camp(Character hero, Campaign campaign, string notice = "")
     {
         while (true)
@@ -214,6 +221,7 @@ class Program
         }
     }
 
+    // Route purchases, sales and transfers through validated character methods.
     static void Shop(Character hero)
     {
         string notice = "";
@@ -258,6 +266,7 @@ class Program
         }
     }
 
+    // Display unlocked expeditions and subscribe to battle progress for this fight.
     static void SelectFight(Character hero, Campaign campaign)
     {
         Screen("EXPEDITION MAP", campaign.Objective, Steel);
