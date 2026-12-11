@@ -291,6 +291,7 @@ class Program
     // Guarding builds focus and reduces incoming damage. A class skill costs two focus.
     static void Fight(Character hero, Campaign campaign, int area)
     {
+        // Scale enemy health with level while keeping fights within a similar turn range.
         int maxEnemyHealth = 18 + 3 * hero.Level + area * 12;
         int enemyHealth = maxEnemyHealth;
         string enemy = Campaign.Enemies[area];
@@ -365,7 +366,8 @@ class Program
                     enemyHealth += restored;
                     feedback.Add($"The bell restores {restored} enemy HP.");
                 }
-                taken = Dice.Next(3, 7) + area + hero.Level;
+                // Incoming damage grows more slowly than maximum hero health.
+                taken = Dice.Next(3, 7) + area + (hero.Level + 1) / 2;
                 if (heavy) taken *= 2;
                 if (action == 2) taken /= 3;
                 hero.TakeDamage(taken);
