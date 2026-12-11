@@ -3,13 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using static ConsoleView;
 
-// A result is also the payload for the event fired after an expedition ends.
-class BattleResult
-{
-    public int Area { get; set; }
-    public string Outcome { get; set; }
-    public int Turns { get; set; }
-}
+
+
 
 delegate void BattleHandler(BattleResult result);
 
