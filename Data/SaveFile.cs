@@ -1,46 +1,53 @@
 using RPGCharacterSystem.Models;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Collections.Generic;
-using System.Text.Json;
 using System;
 using System.IO;
+using System.Collections.Generic;
 
-// One local JSON save file stores character stats and battle history.
+// Save character stats on separate lines, followed by battle history.
 static class SaveFile
 {
-    const string JsonPath = "character.json";
-    public static bool Exists() => File.Exists(JsonPath);
-    public static void Delete() => File.Delete(JsonPath);
+    const string Path = "character.txt";
+    public static bool Exists() => File.Exists(Path);
+    public static void Delete() => File.Delete(Path);
 
-    public static async Task Write(Character hero, Campaign campaign)
+    public static void Write(Character hero, Campaign campaign)
     {
-        SaveData data = new SaveData {
-            Version = 2, CardGold = hero.CardGold, Name = hero.Name, Role = hero.Role, Level = hero.Level,
-            Experience = hero.Experience, Gold = hero.Gold, Potions = hero.Potions,
-            WeaponDamage = hero.WeaponDamage, ArmorDefense = hero.ArmorDefense,
-            Battles = campaign.History.ToList()
-        };
-        using FileStream output = File.Create(JsonPath);
-        await JsonSerializer.SerializeAsync(output, data, new JsonSerializerOptions { WriteIndented = true });
+        List<string> lines = new List<string>();
+        lines.Add(hero.Name);
+        lines.Add(hero.Role);
+        lines.Add(hero.Level.ToString());
+        lines.Add(hero.Experience.ToString());
+        lines.Add(hero.Gold.ToString());
+        lines.Add(hero.CardGold.ToString());
+        lines.Add(hero.Potions.ToString());
+        lines.Add(hero.WeaponDamage.ToString());
+        lines.Add(hero.ArmorDefense.ToString());
+        foreach (BattleResult battle in campaign.History)
+            lines.Add($"{battle.Area}|{battle.Outcome}|{battle.Turns}");
+        File.WriteAllLines(Path, lines);
     }
 
-    public static async Task<(Character Hero, Campaign Campaign)> Read()
+    public static (Character Hero, Campaign Campaign) Read()
     {
-        using FileStream stream = File.OpenRead(JsonPath);
-        SaveData data = await JsonSerializer.DeserializeAsync<SaveData>(stream);
-        if (data == null || (data.Version != 1 && data.Version != 2) || string.IsNullOrWhiteSpace(data.Name) ||
-            data.Name.Length > 30 || data.Battles == null)
-            throw new FormatException("Incomplete or unsupported save.");
-        Character hero = Create(data.Name, data.Role);
-        hero.Restore(data.Level, data.Experience, data.Gold, data.Potions, data.CardGold, data.WeaponDamage, data.ArmorDefense);
+        string[] lines = File.ReadAllLines(Path);
+        if (lines.Length < 9 || string.IsNullOrWhiteSpace(lines[0]) || lines[0].Length > 30)
+            throw new FormatException("Invalid save file.");
+        Character hero = Create(lines[0], lines[1]);
+        hero.Restore(int.Parse(lines[2]), int.Parse(lines[3]), int.Parse(lines[4]),
+            int.Parse(lines[6]), int.Parse(lines[5]), int.Parse(lines[7]), int.Parse(lines[8]));
         Campaign campaign = new Campaign();
-        foreach (BattleResult battle in data.Battles)
+        for (int i = 9; i < lines.Length; i++)
         {
-            if (battle == null || !campaign.Available(battle.Area) || battle.Turns < 0 || (battle.Outcome != "Retreat" && battle.Turns == 0) ||
-                !Campaign.Outcomes.Contains(battle.Outcome))
+            string[] parts = lines[i].Split('|');
+            if (parts.Length != 3) throw new FormatException("Invalid battle history.");
+            int area = int.Parse(parts[0]);
+            int turns = int.Parse(parts[2]);
+            string outcome = parts[1];
+            if (!campaign.Available(area) || turns < 0 ||
+                (outcome != "Retreat" && turns == 0) ||
+                Array.IndexOf(Campaign.Outcomes, outcome) < 0)
                 throw new FormatException("Invalid battle history.");
-            campaign.Record(battle);
+            campaign.Record(new BattleResult { Area = area, Outcome = outcome, Turns = turns });
         }
         return (hero, campaign);
     }
@@ -55,5 +62,4 @@ static class SaveFile
             default: throw new FormatException("Unknown character class.");
         }
     }
-
 }
