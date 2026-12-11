@@ -2,12 +2,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using static ConsoleView;
 
-// Coordinates profile access, camp menus, shop transactions and expedition combat.
+// Coordinates character creation, camp menus, shop and combat.
 class Program
 {
     static readonly Random Dice = new();
@@ -51,123 +50,50 @@ class Program
         Choose(0, 0);
     }
 
-    // Run the login loop and hold an exclusive profile lock during each session.
+    // Main menu: one local character, no accounts or passwords.
     static async Task Main(string[] args)
     {
         Initialize(args);
         string notice = "";
-        try
-        {
-            while (true)
-            {
-                Screen("RPG CHARACTER SYSTEM", "The road to the Heartgate");
-                Art(Illustrations.Gate, Gold);
-                if (notice.Length > 0) Line(notice, Ember);
-                Menu(1, "Log in", "Continue your adventure");
-                Menu(2, "Register", "Create a local profile");
-                Menu(0, "Exit");
-                int access = Choose(0, 2);
-                if (access == 0) return;
-
-                notice = "";
-                try
-                {
-                    Screen(access == 2 ? "REGISTER" : "LOG IN", "Guild profiles", Steel);
-                    Prompt("Username");
-                    string user = ReadText();
-                    Prompt("Password");
-                    string folder = Profile.Open(user, ReadPassword(), access == 2);
-                    using var session = new FileStream(Path.Combine(folder, "session.lock"),
-                        FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    SaveFile.Folder = folder;
-                    await ProfileMenu(user);
-                }
-                catch (JsonException) { notice = "The JSON save is damaged."; }
-                catch (FormatException ex) { notice = ex.Message; }
-                catch (UnauthorizedAccessException) { notice = "Access to the save was denied."; }
-                catch (IOException ex) when (ex is not EndOfStreamException) { notice = ex.Message; }
-            }
-        }
-        catch (EndOfStreamException) { Line("Input closed.", Dim); }
-    }
-
-    // Hide password input in interactive terminals while supporting redirected input.
-    static string ReadPassword()
-    {
-        if (Console.IsInputRedirected) return Console.ReadLine() ?? throw new EndOfStreamException();
-        var password = new StringBuilder();
         while (true)
         {
-            var key = Console.ReadKey(true);
-            if (key.Key == ConsoleKey.Enter)
-            {
-                Console.WriteLine();
-                return password.ToString();
-            }
-            if (key.Key == ConsoleKey.Backspace && password.Length > 0) password.Length--;
-            else if (!char.IsControl(key.KeyChar)) password.Append(key.KeyChar);
-        }
-    }
-
-    // Manage the profile's single character slot and legacy imports.
-    static async Task ProfileMenu(string user)
-    {
-        string notice = "";
-        while (true)
-        {
-            Screen("GUILD PROFILE", user, Steel);
-            Line(SaveFile.Exists() ? "Character save available." : "No character saved on this profile.", Dim);
+            Screen("RPG CHARACTER SYSTEM", "The road to the Heartgate");
+            Art(Illustrations.Gate, Gold);
             if (notice.Length > 0) Line(notice, Gold);
-            Section("CHARACTER SLOT");
-            Menu(1, "New character");
+            Menu(1, "Create character");
             Menu(2, "Load character");
-            Menu(3, "Delete save");
-            Menu(4, "Import earlier save");
-            Menu(5, "Recover backup", SaveFile.BackupExists() ? "Available" : "Unavailable");
-            Menu(0, "Log out");
-            int option = Choose(0, 5);
-            if (option == 0) return;
-            notice = "";
-
-            if (option == 5)
+            Menu(3, "Delete character");
+            Menu(0, "Exit");
+            try
             {
-                if (!SaveFile.BackupExists()) { notice = "No backup available."; continue; }
-                if (!Confirm("Recover previous save?", "Recover")) continue;
-                var recovered = await SaveFile.Read(backup: true);
-                await SaveFile.Write(recovered.Hero, recovered.Campaign);
-                await Camp(recovered.Hero, recovered.Campaign, "Backup recovered.");
-            }
-            else if (option == 4)
-            {
-                if (!File.Exists("character.json") && !File.Exists("character.txt"))
+                int option = Choose(0, 3);
+                if (option == 0) return;
+                notice = "";
+                if (option == 1)
                 {
-                    notice = "No earlier save found in the working folder.";
-                    continue;
+                    if (SaveFile.Exists() && !Confirm("Replace existing character?", "Create")) continue;
+                    Character hero = NewCharacter();
+                    Campaign campaign = new Campaign();
+                    await SaveFile.Write(hero, campaign);
+                    await Camp(hero, campaign);
                 }
-                if (SaveFile.Exists() && !Confirm("Replace existing character?", "Import")) continue;
-                var imported = await SaveFile.Read(".");
-                await SaveFile.Write(imported.Hero, imported.Campaign);
-                await Camp(imported.Hero, imported.Campaign, "Imported and saved.");
+                else if (!SaveFile.Exists()) notice = "No character saved.";
+                else if (option == 2)
+                {
+                    var saved = await SaveFile.Read();
+                    await Camp(saved.Hero, saved.Campaign);
+                }
+                else if (Confirm("Delete character?", "Delete"))
+                {
+                    SaveFile.Delete();
+                    notice = "Character deleted.";
+                }
             }
-            else if (option == 1)
-            {
-                if (SaveFile.Exists() && !Confirm("Replace existing character?", "Create")) continue;
-                var hero = NewCharacter();
-                var campaign = new Campaign();
-                await SaveFile.Write(hero, campaign);
-                await Camp(hero, campaign);
-            }
-            else if (!SaveFile.Exists()) notice = "No saved character.";
-            else if (option == 2)
-            {
-                var saved = await SaveFile.Read();
-                await Camp(saved.Hero, saved.Campaign);
-            }
-            else if (Confirm("Delete the saved character?", "Delete save"))
-            {
-                SaveFile.Delete();
-                notice = "Save deleted.";
-            }
+            catch (EndOfStreamException) { return; }
+            catch (IOException ex) { notice = ex.Message; }
+            catch (UnauthorizedAccessException) { notice = "Cannot access save file."; }
+            catch (JsonException) { notice = "Invalid JSON save."; }
+            catch (FormatException ex) { notice = ex.Message; }
         }
     }
 
