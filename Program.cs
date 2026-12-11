@@ -123,22 +123,40 @@ class Program
             Menu(2, "Load character");
             Menu(3, "Delete save");
             Menu(4, "Import earlier save");
+            Menu(5, "Recover backup", SaveFile.BackupExists() ? "Available" : "Unavailable");
             Menu(0, "Log out");
-            int option = Choose(0, 4);
+            int option = Choose(0, 5);
             if (option == 0) return;
             notice = "";
 
-            if (option == 4)
+            if (option == 5)
+            {
+                if (!SaveFile.BackupExists()) { notice = "No backup available."; continue; }
+                if (!Confirm("Recover previous save?", "Recover")) continue;
+                var recovered = await SaveFile.Read(backup: true);
+                await SaveFile.Write(recovered.Hero, recovered.Campaign);
+                await Camp(recovered.Hero, recovered.Campaign, "Backup recovered.");
+            }
+            else if (option == 4)
             {
                 if (!File.Exists("character.json") && !File.Exists("character.txt"))
                 {
                     notice = "No earlier save found in the working folder.";
                     continue;
                 }
+                if (SaveFile.Exists() && !Confirm("Replace existing character?", "Import")) continue;
                 var imported = await SaveFile.Read(".");
-                await Camp(imported.Hero, imported.Campaign, "Imported. Save at camp to keep this character.");
+                await SaveFile.Write(imported.Hero, imported.Campaign);
+                await Camp(imported.Hero, imported.Campaign, "Imported and saved.");
             }
-            else if (option == 1) await Camp(NewCharacter(), new Campaign());
+            else if (option == 1)
+            {
+                if (SaveFile.Exists() && !Confirm("Replace existing character?", "Create")) continue;
+                var hero = NewCharacter();
+                var campaign = new Campaign();
+                await SaveFile.Write(hero, campaign);
+                await Camp(hero, campaign);
+            }
             else if (!SaveFile.Exists()) notice = "No saved character.";
             else if (option == 2)
             {
@@ -198,17 +216,23 @@ class Program
 
             if (option == 0)
             {
-                if (Confirm("Leave without saving current changes?", "Leave camp", "Stay")) return;
+                if (Confirm("Leave camp?", "Leave camp", "Stay")) return;
             }
-            else if (option == 1) SelectFight(hero, campaign);
-            else if (option == 2) Shop(hero);
+            else if (option == 1 || option == 2)
+            {
+                if (option == 1) SelectFight(hero, campaign);
+                else Shop(hero);
+                try { await SaveFile.Write(hero, campaign); notice = "Progress autosaved."; }
+                catch (IOException ex) { notice = "Autosave failed: " + ex.Message; }
+                catch (UnauthorizedAccessException) { notice = "Autosave failed: access denied."; }
+            }
             else if (option == 4)
             {
                 Screen("BATTLE REPORT", $"{SafeName(hero.Name)}  /  Expedition history", Steel);
                 campaign.Report();
                 ReturnToCamp();
             }
-            else if (!SaveFile.Exists() || Confirm("Replace existing save?", "Save character"))
+            else
             {
                 try
                 {
