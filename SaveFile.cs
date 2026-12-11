@@ -3,22 +3,14 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Text.Json;
 using System;
-using System.Globalization;
 using System.IO;
 
-// One plain-text save slot. Finish writing the temporary file before replacing the old save.
+// One local JSON save file stores character stats and battle history.
 static class SaveFile
 {
-    public static string Folder { get; set; }
-
-    static string JsonPath => Path.Combine(Folder, "character.json");
-    public static bool BackupExists() => File.Exists(JsonPath + ".bak");
+    const string JsonPath = "character.json";
     public static bool Exists() => File.Exists(JsonPath);
-    public static void Delete()
-    {
-        File.Delete(JsonPath);
-        File.Delete(JsonPath + ".bak");
-    }
+    public static void Delete() => File.Delete(JsonPath);
 
     public static async Task Write(Character hero, Campaign campaign)
     {
@@ -28,25 +20,13 @@ static class SaveFile
             WeaponDamage = hero.WeaponDamage, ArmorDefense = hero.ArmorDefense,
             Battles = campaign.History.ToList()
         };
-        string temp = JsonPath + "." + Guid.NewGuid() + ".tmp";
-        try
-        {
-            using (var stream = File.Create(temp))
-                await JsonSerializer.SerializeAsync(stream, data, new JsonSerializerOptions { WriteIndented = true });
-            // Preserve the previous complete save before replacing it.
-            if (File.Exists(JsonPath)) File.Replace(temp, JsonPath, JsonPath + ".bak");
-            else File.Move(temp, JsonPath);
-        }
-        finally { File.Delete(temp); }
+        using var output = File.Create(JsonPath);
+        await JsonSerializer.SerializeAsync(output, data, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    public static async Task<(Character Hero, Campaign Campaign)> Read(string folder = null, bool backup = false)
+    public static async Task<(Character Hero, Campaign Campaign)> Read()
     {
-        string directory = folder ?? Folder;
-        string json = Path.Combine(directory, backup ? "character.json.bak" : "character.json");
-        if (backup && !File.Exists(json)) throw new IOException("No backup available.");
-        if (!File.Exists(json)) return (LoadLegacy(Path.Combine(directory, "character.txt")), new Campaign());
-        using var stream = File.OpenRead(json);
+        using var stream = File.OpenRead(JsonPath);
         var data = await JsonSerializer.DeserializeAsync<SaveData>(stream);
         if (data == null || (data.Version != 1 && data.Version != 2) || string.IsNullOrWhiteSpace(data.Name) ||
             data.Name.Length > 30 || data.Battles == null)
@@ -64,13 +44,6 @@ static class SaveFile
         return (hero, campaign);
     }
 
-    static int ReadNumber(string text)
-    {
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
-            throw new FormatException("Invalid number in save.");
-        return value;
-    }
-
     public static Character Create(string name, string role)
     {
         switch (role)
@@ -82,15 +55,6 @@ static class SaveFile
         }
     }
 
-    static Character LoadLegacy(string path)
-    {
-        string[] lines = File.ReadAllLines(path);
-        if (lines.Length != 7 || lines[0] != "RPG1" || string.IsNullOrWhiteSpace(lines[1]) || lines[1].Length > 30)
-            throw new FormatException("Invalid character file.");
-        Character hero = Create(lines[1], lines[2]);
-        hero.Restore(ReadNumber(lines[3]), ReadNumber(lines[4]), ReadNumber(lines[5]), ReadNumber(lines[6]));
-        return hero;
-    }
 }
 
 // Only simple data crosses the file boundary. Class behavior is rebuilt when loading.
