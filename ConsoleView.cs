@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
+// Centralizes terminal rendering, colors, layout and plain-text accessibility.
 static class ConsoleView
 {
     public const ConsoleColor Gold = ConsoleColor.Yellow;
@@ -27,6 +28,7 @@ static class ConsoleView
     static int Width => interactive ? Math.Max(16, Math.Min(72, Console.WindowWidth - 1)) : 72;
     static string Rule => new string(plain ? '-' : '─', Width);
 
+    // Detect redirected streams and honor plain mode and NO_COLOR.
     public static void Initialize(string[] args)
     {
         plain = args.Contains("--plain", StringComparer.OrdinalIgnoreCase);
@@ -77,6 +79,7 @@ static class ConsoleView
         Line(label, Gold);
     }
 
+    // Scale the meter to the available terminal width.
     public static void Meter(string label, int value, int max, ConsoleColor color)
     {
         int cells = Math.Min(max, Math.Clamp(Width - 34, 5, 24));
@@ -94,6 +97,7 @@ static class ConsoleView
         Console.WriteLine();
     }
 
+    // Draw portraits side by side when space permits; otherwise show the enemy alone.
     public static void Duel(string[] hero, ConsoleColor heroColor, string[] enemy, ConsoleColor enemyColor)
     {
         int left = hero.Max(row => row.Length);
@@ -113,6 +117,7 @@ static class ConsoleView
         Console.WriteLine();
     }
 
+    // Remove control and formatting characters before writing user-provided text.
     public static string SafeName(string name) =>
         string.Concat(name.EnumerateRunes()
             .Where(rune => Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.Format))
