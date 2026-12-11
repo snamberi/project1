@@ -202,6 +202,7 @@ class Program
             if (hero.Level == 100) Line("XP       Maximum level", Steel);
             else Meter("XP", hero.Experience, 20, Steel);
             Line($"Purse {hero.Gold}g  |  Guild card {hero.CardGold}g  |  Potions {hero.Potions}");
+            Line($"Weapon +{hero.WeaponDamage} damage | Armor +{hero.ArmorDefense} defense");
             Line(campaign.Objective, Gold);
             if (notice.Length > 0) Line(notice, Gold);
 
@@ -260,8 +261,10 @@ class Program
             Menu(2, "Sell potion", $"{Character.SalePrice}g");
             Menu(3, "Deposit", "Purse to guild card");
             Menu(4, "Withdraw", "Guild card to purse");
+            Menu(5, "Buy weapon");
+            Menu(6, "Buy armor");
             Menu(0, "Back to camp");
-            int option = Choose(0, 4);
+            int option = Choose(0, 6);
             if (option == 0) return;
             notice = "";
 
@@ -278,6 +281,16 @@ class Program
             else if (option == 2)
             {
                 notice = hero.SellPotion() ? "Sold. Gold added to purse." : "Cannot sell a potion.";
+            }
+            else if (option == 5 || option == 6)
+            {
+                string item = option == 5 ? "Weapon" : "Armor";
+                Menu(1, "Basic " + item, "10g / +2");
+                Menu(2, "Iron " + item, "20g / +4");
+                Menu(3, "Steel " + item, "30g / +6");
+                Menu(0, "Cancel");
+                int tier = Choose(0, 3);
+                if (tier > 0) notice = hero.BuyEquipment(option == 5, tier) ? "Equipment upgraded." : "Not enough gold or already equipped better gear.";
             }
             else
             {
@@ -394,7 +407,9 @@ class Program
                 taken = Dice.Next(3, 7) + area + (hero.Level + 1) / 2;
                 if (heavy) taken *= 2;
                 if (action == 2) taken /= 3;
+                int beforeHit = hero.Health;
                 hero.TakeDamage(taken);
+                taken = beforeHit - hero.Health;
             }
             string exchange = $"Turn {turns}  |  {dealt} damage dealt  /  {taken} damage taken";
             feedback.Add(exchange);
