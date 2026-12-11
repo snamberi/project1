@@ -107,31 +107,3 @@ abstract class Character
         return true;
     }
 }
-
-// Each class implements the same attack method with its own damage pattern.
-class Warrior : Character
-{
-    public Warrior(string name) : base(name) { }
-    public override string Role => "Warrior";
-    public override string Skill => "Shield Bash";
-    public override int UseSkill(Random dice) { return Attack(dice) + 6; }
-    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(6, 10);
-}
-
-class Mage : Character
-{
-    public Mage(string name) : base(name) { }
-    public override string Role => "Mage";
-    public override string Skill => "Arc Flare";
-    public override int UseSkill(Random dice) { return 2 * Attack(dice); }
-    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(5, 15);
-}
-
-class Archer : Character
-{
-    public Archer(string name) : base(name) { }
-    public override string Role => "Archer";
-    public override string Skill => "Twin Shot";
-    public override int UseSkill(Random dice) { return Attack(dice) + Attack(dice) / 2; }
-    public override int Attack(Random dice) => Level + WeaponDamage + dice.Next(3, 6) + dice.Next(3, 6);
-}
