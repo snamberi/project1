@@ -12,6 +12,7 @@ static class SaveFile
     public static string Folder { get; set; }
 
     static string JsonPath => Path.Combine(Folder, "character.json");
+    public static bool BackupExists() => File.Exists(JsonPath + ".bak");
     public static bool Exists() => File.Exists(JsonPath);
     public static void Delete()
     {
@@ -38,10 +39,11 @@ static class SaveFile
         finally { File.Delete(temp); }
     }
 
-    public static async Task<(Character Hero, Campaign Campaign)> Read(string folder = null)
+    public static async Task<(Character Hero, Campaign Campaign)> Read(string folder = null, bool backup = false)
     {
         string directory = folder ?? Folder;
-        string json = Path.Combine(directory, "character.json");
+        string json = Path.Combine(directory, backup ? "character.json.bak" : "character.json");
+        if (backup && !File.Exists(json)) throw new IOException("No backup available.");
         if (!File.Exists(json)) return (LoadLegacy(Path.Combine(directory, "character.txt")), new Campaign());
         using var stream = File.OpenRead(json);
         var data = await JsonSerializer.DeserializeAsync<SaveData>(stream);
@@ -53,7 +55,7 @@ static class SaveFile
         var campaign = new Campaign();
         foreach (var battle in data.Battles)
         {
-            if (battle == null || !campaign.Available(battle.Area) || battle.Turns < 0 ||
+            if (battle == null || !campaign.Available(battle.Area) || battle.Turns < 0 || (battle.Outcome != "Retreat" && battle.Turns == 0) ||
                 !Campaign.Outcomes.Contains(battle.Outcome))
                 throw new FormatException("Invalid battle history.");
             campaign.Record(battle);
