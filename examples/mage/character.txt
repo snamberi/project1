@@ -1,0 +1,11 @@
+Example Mage
+Mage
+2
+0
+24
+0
+1
+0
+0
+0|Victory|4
+0|Victory|5
